@@ -1,0 +1,1274 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SyncBeat — Multi-Mobile Synchronized Music Player</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background: radial-gradient(circle at top left, #1e1b4b, #09090b 65%);
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(24, 24, 27, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .pulse-ring {
+      animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); opacity: 0.75; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+    .bar {
+      width: 5px;
+      border-radius: 9999px;
+      background: linear-gradient(to top, #6366f1, #ec4899);
+      transition: height 0.12s ease;
+    }
+    input[type="range"] {
+      accent-color: #818cf8;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-500/30">
+  <div class="max-w-xl mx-auto px-4 py-6 pb-16">
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+          <i data-lucide="radio" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight text-white">SyncBeat</h1>
+          <p class="text-xs text-zinc-400">Multi-Mobile Synced Speaker</p>
+        </div>
+      </div>
+      <div id="connection-badge" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-zinc-800/90 text-zinc-300 border border-white/10 flex items-center gap-1.5">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+        <span id="status-text">Offline</span>
+      </div>
+    </header>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+    <!-- Mode Switcher (Landing) -->
+    <section id="mode-select-view" class="space-y-4">
+      <div class="glass rounded-3xl p-6 text-center space-y-3">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-xs font-semibold border border-indigo-400/20">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span>Connect Multiple Phones Over Wi-Fi / Mobile Data</span>
+        </div>
+        <h2 class="text-2xl font-bold text-white">Sabhi Mobiles Me Ek Saath Song Bajayein</h2>
+        <p class="text-sm text-zinc-400 leading-relaxed">
+          Ek phone ko <strong class="text-zinc-200">Host (DJ)</strong> banayein aur baaki phones ko Room Code se connect karein. Audio sabhi devices me millisecond-sync ke saath bajega.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <button id="btn-choose-host" class="glass rounded-3xl p-6 text-left hover:border-indigo-400/50 transition group active:scale-[0.98]">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center mb-4 group-hover:bg-indigo-500 group-hover:text-white transition">
+            <i data-lucide="disc-3" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-lg font-bold text-white mb-1">Host Party (DJ)</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">Apne phone se song select karein aur Room Code share karein.</p>
+        </button>
+
+        <button id="btn-choose-join" class="glass rounded-3xl p-6 text-left hover:border-pink-400/50 transition group active:scale-[0.98]">
+          <div class="w-12 h-12 rounded-2xl bg-pink-500/20 text-pink-400 flex items-center justify-center mb-4 group-hover:bg-pink-500 group-hover:text-white transition">
+            <i data-lucide="headphones" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-lg font-bold text-white mb-1">Join Party (Speaker)</h3>
+          <p class="text-xs text-zinc-400 leading-relaxed">4-digit Room Code daal kar Host ke saath sync ho jayein.</p>
+        </button>
+      </div>
+
+      <!-- How it works -->
+      <div class="glass rounded-2xl p-4 text-xs text-zinc-400 space-y-2">
+        <div class="font-semibold text-zinc-200 flex items-center gap-1.5">
+          <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+          <span>Kaise Use Karein?</span>
+        </div>
+        <ol class="list-decimal list-inside space-y-1 text-zinc-400">
+          <li>Phone 1 par <strong class="text-zinc-200">Host Party</strong> chunein aur MP3/Audio file ya Demo Beat select karein.</li>
+          <li>Phone 2, 3, 4... par yahi website kholein aur <strong class="text-zinc-200">Join Party</strong> me Room Code dalein.</li>
+          <li>Sabhi phones par <strong class="text-zinc-200">Enable Audio</strong> tap karein, phir Host se Play dabayein!</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- HOST VIEW -->
+    <section id="host-view" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <button id="btn-host-back" class="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/70 border border-white/5">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Back</span>
+        </button>
+        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Host (DJ) Mode</span>
+      </div>
+
+      <!-- Room Code Card -->
+      <div class="glass rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p class="text-xs text-zinc-400 font-medium mb-1">Room Code (Share with friends)</p>
+          <div class="flex items-center gap-3">
+            <span id="host-room-code" class="text-3xl font-extrabold tracking-widest text-white">----</span>
+            <button id="btn-copy-code" class="p-2 rounded-xl bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500 hover:text-white transition" title="Copy Room Code">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <button id="btn-copy-link" class="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-indigo-500/20">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+          <span>Copy Invite Link</span>
+        </button>
+      </div>
+
+      <!-- Song Selection -->
+      <div class="glass rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="music" class="w-4 h-4 text-pink-400"></i>
+            <span>Select Song / Audio</span>
+          </h3>
+          <span id="host-song-size" class="text-xs text-zinc-400"></span>
+        </div>
+
+        <label class="block cursor-pointer rounded-2xl border-2 border-dashed border-zinc-700 hover:border-indigo-400/70 bg-zinc-900/50 p-4 text-center transition">
+          <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
+          <i data-lucide="upload-cloud" class="w-7 h-7 text-indigo-400 mx-auto mb-1.5"></i>
+          <p class="text-sm font-semibold text-zinc-200">Phone se MP3 / Audio Chunein</p>
+          <p class="text-xs text-zinc-500 mt-0.5">MP3, WAV, M4A, OGG supported</p>
+        </label>
+
+        <!-- YouTube Song Input -->
+        <div class="pt-1 space-y-2">
+          <label for="yt-url-input" class="block text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
+            <i data-lucide="youtube" class="w-4 h-4 text-rose-500"></i>
+            <span>Online YouTube Song Link</span>
+          </label>
+          <div class="flex gap-2">
+            <input id="yt-url-input" type="text" placeholder="Paste YouTube link or video ID..." class="flex-1 bg-zinc-900/80 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-rose-400" />
+            <button id="btn-load-yt" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 transition active:scale-95">
+              Load YouTube
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-zinc-400">Ya instant test karein:</span>
+          <button id="btn-demo-beat-1" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-indigo-300 border border-white/5 transition">
+            Demo: Party Synth (120 BPM)
+          </button>
+          <button id="btn-demo-beat-2" class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-pink-300 border border-white/5 transition">
+            Demo: Bass Groove (100 BPM)
+          </button>
+        </div>
+      </div>
+
+      <!-- Host Player Controls -->
+      <div class="glass rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs text-zinc-400">Now Loaded</p>
+            <h4 id="host-track-title" class="text-base font-bold text-white truncate">No song selected</h4>
+          </div>
+          <div id="host-viz" class="flex items-end gap-1 h-7">
+            <div class="bar h-2"></div>
+            <div class="bar h-4"></div>
+            <div class="bar h-3"></div>
+            <div class="bar h-5"></div>
+            <div class="bar h-2"></div>
+          </div>
+        </div>
+
+        <!-- YouTube Host Player (shown only when YouTube track loaded) -->
+        <div id="yt-host-wrap" class="hidden rounded-2xl overflow-hidden bg-black border border-white/10 aspect-video">
+          <div id="yt-host-player" class="w-full h-full"></div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="space-y-1.5">
+          <input id="host-seek" type="range" min="0" max="100" value="0" step="0.1" class="w-full cursor-pointer" disabled />
+          <div class="flex justify-between text-[11px] font-medium text-zinc-400">
+            <span id="host-time-current">0:00</span>
+            <span id="host-time-total">0:00</span>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button id="btn-host-play" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-pink-500 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-indigo-500/25 disabled:opacity-40 transition active:scale-95" disabled>
+              <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+              <span>Play All</span>
+            </button>
+            <button id="btn-host-pause" class="px-4 py-3 rounded-2xl bg-zinc-800 hover:bg-zinc-700 text-white font-semibold text-sm flex items-center gap-2 disabled:opacity-40 transition" disabled>
+              <i data-lucide="pause" class="w-4 h-4"></i>
+              <span>Pause</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-2 w-28">
+            <i data-lucide="volume-2" class="w-4 h-4 text-zinc-400 shrink-0"></i>
+            <input id="host-volume" type="range" min="0" max="1" step="0.05" value="1" class="w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Connected Mobiles List -->
+      <div class="glass rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
+            <span>Connected Mobiles (<span id="peer-count">0</span>)</span>
+          </h3>
+          <button id="btn-resync-all" class="text-xs font-semibold text-indigo-300 hover:text-white px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-400/20">
+            Resync Clocks
+          </button>
+        </div>
+        <div id="peer-list" class="space-y-2 text-xs text-zinc-400">
+          <div class="p-3 rounded-2xl bg-zinc-900/60 border border-white/5 text-center">
+            Abhi koi mobile connected nahi hai. Room Code share karein!
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- JOIN (LISTENER) VIEW -->
+    <section id="join-view" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <button id="btn-join-back" class="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/70 border border-white/5">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Back</span>
+        </button>
+        <span class="text-xs font-semibold uppercase tracking-wider text-pink-400">Speaker Mode</span>
+      </div>
+
+      <!-- Join Form -->
+      <div id="join-form-card" class="glass rounded-3xl p-5 space-y-4">
+        <div>
+          <label for="join-code-input" class="block text-xs font-semibold text-zinc-300 mb-1.5">Enter 4-Digit Room Code</label>
+          <div class="flex gap-2">
+            <input id="join-code-input" type="text" inputmode="numeric" maxlength="4" placeholder="e.g. 4821" class="flex-1 bg-zinc-900/80 border border-white/10 rounded-2xl px-4 py-3 text-lg font-bold tracking-widest text-white placeholder:text-zinc-600 focus:outline-none focus:border-pink-400" />
+            <button id="btn-connect-room" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-indigo-500 text-white font-bold text-sm hover:opacity-95 transition active:scale-95">
+              Connect
+            </button>
+          </div>
+        </div>
+        <div>
+          <label for="device-name-input" class="block text-xs font-medium text-zinc-400 mb-1">Aapka Device Name (Optional)</label>
+          <input id="device-name-input" type="text" maxlength="20" placeholder="e.g. Rahul's Phone" class="w-full bg-zinc-900/60 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-indigo-400" />
+        </div>
+      </div>
+
+      <!-- Listener Player Card -->
+      <div id="listener-player-card" class="hidden glass rounded-3xl p-6 space-y-5 text-center">
+        <div class="w-24 h-24 mx-auto rounded-full bg-gradient-to-br from-pink-500/20 to-indigo-500/20 border border-pink-400/30 flex items-center justify-center pulse-ring">
+          <i data-lucide="speaker" class="w-10 h-10 text-pink-400"></i>
+        </div>
+
+        <div>
+          <p id="listener-sync-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/20 mb-2">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+            <span>Connected to Room</span>
+          </p>
+          <h3 id="listener-track-title" class="text-lg font-bold text-white truncate">Waiting for Host to pick a song...</h3>
+          <p id="listener-transfer-status" class="text-xs text-zinc-400 mt-1">Ready</p>
+        </div>
+
+        <!-- YouTube Listener Player (shown when Host plays YouTube) -->
+        <div id="yt-listener-wrap" class="hidden rounded-2xl overflow-hidden bg-black border border-white/10 aspect-video">
+          <div id="yt-listener-player" class="w-full h-full"></div>
+        </div>
+
+        <!-- Transfer Progress -->
+        <div id="transfer-progress-wrap" class="hidden space-y-1">
+          <div class="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+            <div id="transfer-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-pink-500 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Audio Unlock Button (Required on Mobile Browsers) -->
+        <button id="btn-enable-audio" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition active:scale-95">
+          <i data-lucide="volume-2" class="w-5 h-5"></i>
+          <span>Tap to Enable Audio Sync</span>
+        </button>
+
+        <!-- Listener Local Volume -->
+        <div class="flex items-center gap-3 pt-2">
+          <i data-lucide="volume-1" class="w-4 h-4 text-zinc-400"></i>
+          <input id="listener-volume" type="range" min="0" max="1" step="0.05" value="1" class="w-full" />
+          <i data-lucide="volume-2" class="w-4 h-4 text-zinc-400"></i>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Hidden HTML5 Audio Element -->
+  <audio id="shared-audio" playsinline preload="auto"></audio>
+
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    const PEER_PREFIX = 'syncbeat-party-';
+    const CHUNK_SIZE = 64 * 1024; // 64KB chunks for reliable WebRTC DataChannel transfer
+
+    // App State
+    const state = {
+      mode: null, // 'host' | 'join'
+      peer: null,
+      roomCode: null,
+      connections: new Map(), // peerId -> { conn, name, rtt, offset, transferPct, ready }
+      hostConn: null,
+      clockOffset: 0, // hostTime - localTime
+      rtt: 0,
+      audioUnlocked: false,
+      currentSong: null, // { name, mime, buffer (ArrayBuffer), url }
+      isPlaying: false,
+      scheduledTimer: null,
+      vizTimer: null,
+      ytProgressTimer: null,
+      ytHostPlayer: null,
+      ytListenerPlayer: null,
+      ytApiReady: false,
+      incomingTransfer: null
+    };
+
+    // DOM Elements
+    const el = {
+      modeSelect: document.getElementById('mode-select-view'),
+      hostView: document.getElementById('host-view'),
+      joinView: document.getElementById('join-view'),
+      statusDot: document.getElementById('status-dot'),
+      statusText: document.getElementById('status-text'),
+      toastContainer: document.getElementById('toast-container'),
+      audio: document.getElementById('shared-audio'),
+
+      // Host
+      hostRoomCode: document.getElementById('host-room-code'),
+      audioFileInput: document.getElementById('audio-file-input'),
+      hostTrackTitle: document.getElementById('host-track-title'),
+      hostSongSize: document.getElementById('host-song-size'),
+      hostSeek: document.getElementById('host-seek'),
+      hostTimeCurrent: document.getElementById('host-time-current'),
+      hostTimeTotal: document.getElementById('host-time-total'),
+      btnHostPlay: document.getElementById('btn-host-play'),
+      btnHostPause: document.getElementById('btn-host-pause'),
+      hostVolume: document.getElementById('host-volume'),
+      peerCount: document.getElementById('peer-count'),
+      peerList: document.getElementById('peer-list'),
+      hostViz: document.getElementById('host-viz'),
+      ytUrlInput: document.getElementById('yt-url-input'),
+      ytHostWrap: document.getElementById('yt-host-wrap'),
+      ytListenerWrap: document.getElementById('yt-listener-wrap'),
+
+      // Join
+      joinCodeInput: document.getElementById('join-code-input'),
+      deviceNameInput: document.getElementById('device-name-input'),
+      joinFormCard: document.getElementById('join-form-card'),
+      listenerPlayerCard: document.getElementById('listener-player-card'),
+      listenerSyncBadge: document.getElementById('listener-sync-badge'),
+      listenerTrackTitle: document.getElementById('listener-track-title'),
+      listenerTransferStatus: document.getElementById('listener-transfer-status'),
+      transferProgressWrap: document.getElementById('transfer-progress-wrap'),
+      transferProgressBar: document.getElementById('transfer-progress-bar'),
+      btnEnableAudio: document.getElementById('btn-enable-audio'),
+      listenerVolume: document.getElementById('listener-volume')
+    };
+
+    // Toast Helper
+    function showToast(msg, type = 'info') {
+      const colors = {
+        info: 'bg-zinc-900/95 border-indigo-400/30 text-zinc-100',
+        success: 'bg-emerald-950/95 border-emerald-400/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-400/40 text-rose-200'
+      };
+      const div = document.createElement('div');
+      div.className = `px-4 py-3 rounded-2xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      div.textContent = msg;
+      el.toastContainer.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transform = 'translateY(8px)';
+        setTimeout(() => div.remove(), 300);
+      }, 3200);
+    }
+
+    function setConnectionStatus(label, colorClass) {
+      el.statusText.textContent = label;
+      el.statusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s.toString().padStart(2, '0')}`;
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg, 'success')).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Copy failed, please copy manually', 'error');
+      }
+      ta.remove();
+    }
+
+    // Generate In-Memory WAV Demo Beats so users can test without picking an MP3
+    function generateDemoBeatBuffer(bpm = 120, variant = 1) {
+      const sampleRate = 22050;
+      const durationSec = 16;
+      const numSamples = sampleRate * durationSec;
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, numSamples * 2, true);
+
+      const beatDur = 60 / bpm;
+      const notes = variant === 1 ? [261.63, 329.63, 392.00, 523.25] : [196.00, 233.08, 293.66, 392.00];
+
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        const beatPos = t % beatDur;
+        const beatIdx = Math.floor(t / beatDur);
+
+        // Kick drum on every beat
+        const kickEnv = Math.exp(-beatPos * 18);
+        const kickFreq = 50 + 110 * Math.exp(-beatPos * 30);
+        const kick = Math.sin(2 * Math.PI * kickFreq * beatPos) * kickEnv * 0.6;
+
+        // Synth melody
+        const noteFreq = notes[beatIdx % notes.length];
+        const synthEnv = Math.exp(-beatPos * 5);
+        const synth = Math.sin(2 * Math.PI * noteFreq * t) * synthEnv * 0.3;
+
+        // Hi-hat on off-beat
+        const halfBeat = (t + beatDur / 2) % beatDur;
+        const hatEnv = Math.exp(-halfBeat * 45);
+        const hat = (Math.random() * 2 - 1) * hatEnv * 0.12;
+
+        const sample = Math.max(-1, Math.min(1, kick + synth + hat));
+        view.setInt16(44 + i * 2, sample * 32767, true);
+      }
+      return buffer;
+    }
+
+    window.onYouTubeIframeAPIReady = function () {
+      state.ytApiReady = true;
+    };
+
+    function extractYouTubeId(input) {
+      const val = (input || '').trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(val)) return val;
+      try {
+        const u = new URL(val);
+        if (u.hostname.includes('youtu.be')) {
+          const id = u.pathname.replace(/^\//, '').split('/')[0];
+          return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+        }
+        const v = u.searchParams.get('v');
+        if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+        const parts = u.pathname.split('/');
+        const embedIdx = parts.findIndex((p) => p === 'embed' || p === 'shorts' || p === 'live');
+        if (embedIdx !== -1 && parts[embedIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[embedIdx + 1])) {
+          return parts[embedIdx + 1];
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function stopYouTubePlayers() {
+      if (state.ytProgressTimer) clearInterval(state.ytProgressTimer);
+      try { if (state.ytHostPlayer && state.ytHostPlayer.pauseVideo) state.ytHostPlayer.pauseVideo(); } catch (e) {}
+      try { if (state.ytListenerPlayer && state.ytListenerPlayer.pauseVideo) state.ytListenerPlayer.pauseVideo(); } catch (e) {}
+      el.ytHostWrap.classList.add('hidden');
+      el.ytListenerWrap.classList.add('hidden');
+    }
+
+    function initYouTubePlayer(targetId, videoId, isHost, onReadyCb) {
+      if (typeof YT === 'undefined' || !YT.Player) {
+        showToast('YouTube player is still loading, please try again in a second.', 'error');
+        return;
+      }
+      const existing = isHost ? state.ytHostPlayer : state.ytListenerPlayer;
+      if (existing && typeof existing.loadVideoById === 'function') {
+        existing.cueVideoById(videoId);
+        if (onReadyCb) onReadyCb(existing);
+        return;
+      }
+      const player = new YT.Player(targetId, {
+        videoId,
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          playsinline: 1,
+          controls: isHost ? 1 : 0,
+          rel: 0,
+          modestbranding: 1
+        },
+        events: {
+          onReady: (ev) => {
+            if (isHost) {
+              ev.target.setVolume(Math.round(parseFloat(el.hostVolume.value) * 100));
+            } else {
+              ev.target.setVolume(Math.round(parseFloat(el.listenerVolume.value) * 100));
+            }
+            if (onReadyCb) onReadyCb(ev.target);
+          },
+          onError: () => {
+            showToast('This YouTube video cannot be embedded. Try another song link.', 'error');
+          }
+        }
+      });
+      if (isHost) state.ytHostPlayer = player;
+      else state.ytListenerPlayer = player;
+    }
+
+    // Cleanup Peer
+    function resetSession() {
+      if (state.scheduledTimer) clearTimeout(state.scheduledTimer);
+      if (state.vizTimer) clearInterval(state.vizTimer);
+      stopYouTubePlayers();
+      el.audio.pause();
+      el.audio.src = '';
+      if (state.currentSong && state.currentSong.url) {
+        URL.revokeObjectURL(state.currentSong.url);
+      }
+      state.currentSong = null;
+      state.isPlaying = false;
+      state.connections.clear();
+      state.hostConn = null;
+      if (state.peer) {
+        try { state.peer.destroy(); } catch (e) {}
+        state.peer = null;
+      }
+      setConnectionStatus('Offline', 'bg-zinc-500');
+    }
+
+    // Switch Views
+    function openHostMode() {
+      resetSession();
+      state.mode = 'host';
+      el.modeSelect.classList.add('hidden');
+      el.joinView.classList.add('hidden');
+      el.hostView.classList.remove('hidden');
+
+      const code = Math.floor(1000 + Math.random() * 9000).toString();
+      state.roomCode = code;
+      el.hostRoomCode.textContent = code;
+      setConnectionStatus('Creating Room...', 'bg-amber-400');
+
+      const peer = new Peer(PEER_PREFIX + code);
+      state.peer = peer;
+
+      peer.on('open', () => {
+        setConnectionStatus(`Hosting #${code}`, 'bg-emerald-400');
+        showToast(`Room #${code} ready! Friends can join now.`, 'success');
+      });
+
+      peer.on('connection', (conn) => {
+        handleIncomingPeer(conn);
+      });
+
+      peer.on('error', (err) => {
+        setConnectionStatus('Error', 'bg-rose-500');
+        showToast(`Connection error: ${err.type || err.message}`, 'error');
+      });
+    }
+
+    function openJoinMode(prefillCode = '') {
+      resetSession();
+      state.mode = 'join';
+      el.modeSelect.classList.add('hidden');
+      el.hostView.classList.add('hidden');
+      el.joinView.classList.remove('hidden');
+      el.joinFormCard.classList.remove('hidden');
+      el.listenerPlayerCard.classList.add('hidden');
+      if (prefillCode) {
+        el.joinCodeInput.value = prefillCode;
+      }
+      try {
+        const savedName = localStorage.getItem('syncbeat_device_name');
+        if (savedName) el.deviceNameInput.value = savedName;
+      } catch (e) {}
+    }
+
+    // Host: Handle Incoming Listener
+    function handleIncomingPeer(conn) {
+      const peerObj = {
+        conn,
+        name: 'Mobile Speaker',
+        rtt: null,
+        offset: 0,
+        transferPct: 0,
+        ready: false
+      };
+      state.connections.set(conn.peer, peerObj);
+      renderPeerList();
+
+      conn.on('open', () => {
+        // Ask for clock sync pings
+        startClockSyncForPeer(conn);
+        if (state.currentSong) {
+          if (state.currentSong.type === 'youtube') {
+            conn.send({ type: 'yt_load', videoId: state.currentSong.videoId, name: state.currentSong.name });
+            const peerObj = state.connections.get(conn.peer);
+            if (peerObj) { peerObj.transferPct = 100; renderPeerList(); }
+          } else {
+            sendSongToPeer(conn);
+          }
+        }
+      });
+
+      conn.on('data', (data) => {
+        if (!data || !data.type) return;
+        if (data.type === 'hello') {
+          peerObj.name = data.name || 'Mobile Speaker';
+          renderPeerList();
+        } else if (data.type === 'sync_ping') {
+          conn.send({ type: 'sync_pong', t1: data.t1, serverNow: Date.now() });
+        } else if (data.type === 'sync_report') {
+          peerObj.rtt = data.rtt;
+          peerObj.offset = data.offset;
+          peerObj.ready = true;
+          renderPeerList();
+        } else if (data.type === 'transfer_ack') {
+          peerObj.transferPct = 100;
+          renderPeerList();
+        }
+      });
+
+      conn.on('close', () => {
+        state.connections.delete(conn.peer);
+        renderPeerList();
+        showToast(`${peerObj.name} disconnected`, 'info');
+      });
+    }
+
+    function startClockSyncForPeer(conn) {
+      conn.send({ type: 'start_clock_sync' });
+    }
+
+    function renderPeerList() {
+      el.peerCount.textContent = state.connections.size;
+      if (state.connections.size === 0) {
+        el.peerList.innerHTML = `<div class="p-3 rounded-2xl bg-zinc-900/60 border border-white/5 text-center">Abhi koi mobile connected nahi hai. Room Code share karein!</div>`;
+        return;
+      }
+      el.peerList.innerHTML = '';
+      state.connections.forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between p-3 rounded-2xl bg-zinc-900/70 border border-white/5';
+        const rttText = p.rtt !== null ? `${Math.round(p.rtt)}ms ping` : 'Syncing...';
+        const songBadge = state.currentSong
+          ? (p.transferPct >= 100 ? '<span class="text-emerald-400">Ready</span>' : `<span class="text-amber-300">${p.transferPct}%</span>`)
+          : '<span class="text-zinc-500">Waiting</span>';
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+            <span class="font-semibold text-zinc-100 truncate"></span>
+          </div>
+          <div class="flex items-center gap-3 shrink-0 text-[11px]">
+            <span class="text-zinc-400">${rttText}</span>
+            ${songBadge}
+          </div>
+        `;
+        row.querySelector('span.truncate').textContent = p.name;
+        el.peerList.appendChild(row);
+      });
+    }
+
+    // Host: Load YouTube Song & Broadcast
+    function loadHostYouTube(videoId) {
+      stopYouTubePlayers();
+      el.audio.pause();
+      if (state.currentSong && state.currentSong.url) {
+        URL.revokeObjectURL(state.currentSong.url);
+      }
+      const title = `YouTube Song (${videoId})`;
+      state.currentSong = { type: 'youtube', videoId, name: title };
+      el.hostTrackTitle.textContent = title;
+      el.hostSongSize.textContent = 'YouTube Stream';
+      el.ytHostWrap.classList.remove('hidden');
+      el.btnHostPlay.disabled = false;
+      el.btnHostPause.disabled = false;
+      el.hostSeek.disabled = false;
+      el.hostSeek.value = 0;
+
+      initYouTubePlayer('yt-host-player', videoId, true, (player) => {
+        try {
+          const data = player.getVideoData();
+          if (data && data.title) {
+            state.currentSong.name = data.title;
+            el.hostTrackTitle.textContent = data.title;
+          }
+        } catch (e) {}
+      });
+
+      if (state.ytProgressTimer) clearInterval(state.ytProgressTimer);
+      state.ytProgressTimer = setInterval(() => {
+        if (!state.currentSong || state.currentSong.type !== 'youtube' || !state.ytHostPlayer) return;
+        try {
+          const cur = state.ytHostPlayer.getCurrentTime() || 0;
+          const dur = state.ytHostPlayer.getDuration() || 100;
+          el.hostSeek.max = dur;
+          el.hostSeek.value = cur;
+          el.hostTimeCurrent.textContent = formatTime(cur);
+          el.hostTimeTotal.textContent = formatTime(dur);
+        } catch (e) {}
+      }, 500);
+
+      showToast('YouTube song loaded! Press Play All when friends are ready.', 'success');
+      state.connections.forEach((p) => {
+        p.transferPct = 100;
+        if (p.conn.open) p.conn.send({ type: 'yt_load', videoId, name: state.currentSong.name });
+      });
+      renderPeerList();
+    }
+
+    // Host: Load Song & Broadcast
+    function loadHostSong(name, mime, arrayBuffer) {
+      stopYouTubePlayers();
+      if (state.currentSong && state.currentSong.url) {
+        URL.revokeObjectURL(state.currentSong.url);
+      }
+      const blob = new Blob([arrayBuffer], { type: mime });
+      const url = URL.createObjectURL(blob);
+      state.currentSong = { type: 'audio', name, mime, buffer: arrayBuffer, url };
+
+      el.audio.pause();
+      el.audio.src = url;
+      el.audio.load();
+
+      el.hostTrackTitle.textContent = name;
+      el.hostSongSize.textContent = `${(arrayBuffer.byteLength / (1024 * 1024)).toFixed(2)} MB`;
+      el.btnHostPlay.disabled = false;
+      el.btnHostPause.disabled = false;
+      el.hostSeek.disabled = false;
+      el.hostSeek.value = 0;
+
+      showToast(`Loaded: ${name}`, 'success');
+
+      // Send to all connected peers
+      state.connections.forEach((p) => {
+        p.transferPct = 0;
+        sendSongToPeer(p.conn);
+      });
+      renderPeerList();
+    }
+
+    async function sendSongToPeer(conn) {
+      if (!state.currentSong || !conn.open) return;
+      const { name, mime, buffer } = state.currentSong;
+      const totalChunks = Math.ceil(buffer.byteLength / CHUNK_SIZE);
+
+      conn.send({
+        type: 'song_meta',
+        name,
+        mime,
+        byteLength: buffer.byteLength,
+        totalChunks
+      });
+
+      const peerObj = state.connections.get(conn.peer);
+      for (let i = 0; i < totalChunks; i++) {
+        if (!conn.open) return;
+        const start = i * CHUNK_SIZE;
+        const end = Math.min(start + CHUNK_SIZE, buffer.byteLength);
+        const chunk = buffer.slice(start, end);
+        conn.send({ type: 'song_chunk', index: i, chunk });
+
+        if (peerObj) {
+          peerObj.transferPct = Math.round(((i + 1) / totalChunks) * 100);
+          if (i % 5 === 0 || i === totalChunks - 1) renderPeerList();
+        }
+        // Yield briefly to avoid flooding WebRTC buffer
+        if (i % 8 === 7) await new Promise((r) => setTimeout(r, 12));
+      }
+    }
+
+    // Host: Broadcast Synchronized Play / Pause / Seek
+    function broadcastPlayback(action, position) {
+      const isYT = state.currentSong && state.currentSong.type === 'youtube';
+      const startAtServerTime = Date.now() + (isYT ? 650 : 450);
+      const payload = {
+        type: 'playback_cmd',
+        mode: isYT ? 'youtube' : 'audio',
+        action, // 'play' | 'pause'
+        position,
+        startAtServerTime
+      };
+      state.connections.forEach((p) => {
+        if (p.conn.open) p.conn.send(payload);
+      });
+
+      if (state.scheduledTimer) clearTimeout(state.scheduledTimer);
+      if (isYT && state.ytHostPlayer) {
+        const delay = Math.max(0, startAtServerTime - Date.now());
+        if (action === 'play') {
+          state.ytHostPlayer.seekTo(position, true);
+          state.scheduledTimer = setTimeout(() => {
+            state.ytHostPlayer.playVideo();
+            state.isPlaying = true;
+            startVisualizer();
+          }, delay);
+        } else {
+          state.ytHostPlayer.pauseVideo();
+          state.ytHostPlayer.seekTo(position, true);
+          state.isPlaying = false;
+          stopVisualizer();
+        }
+        return;
+      }
+
+      // Schedule local host audio playback at the exact same timestamp
+      el.audio.currentTime = position;
+      if (action === 'play') {
+        const delay = Math.max(0, startAtServerTime - Date.now());
+        state.scheduledTimer = setTimeout(() => {
+          el.audio.play().catch(() => {});
+          state.isPlaying = true;
+          startVisualizer();
+        }, delay);
+      } else {
+        el.audio.pause();
+        state.isPlaying = false;
+        stopVisualizer();
+      }
+    }
+
+    // Periodic Drift Check from Host
+    setInterval(() => {
+      if (state.mode !== 'host' || !state.isPlaying) return;
+      const isYT = state.currentSong && state.currentSong.type === 'youtube';
+      let pos = 0;
+      if (isYT) {
+        if (!state.ytHostPlayer || typeof state.ytHostPlayer.getCurrentTime !== 'function') return;
+        pos = state.ytHostPlayer.getCurrentTime();
+      } else {
+        if (el.audio.paused) return;
+        pos = el.audio.currentTime;
+      }
+      const payload = {
+        type: 'sync_heartbeat',
+        mode: isYT ? 'youtube' : 'audio',
+        position: pos,
+        serverTime: Date.now()
+      };
+      state.connections.forEach((p) => {
+        if (p.conn.open) p.conn.send(payload);
+      });
+    }, 2500);
+
+    // Join: Connect to Host
+    function connectToRoom() {
+      const code = el.joinCodeInput.value.trim();
+      if (!/^\d{4}$/.test(code)) {
+        showToast('Please enter a valid 4-digit Room Code', 'error');
+        return;
+      }
+      const devName = el.deviceNameInput.value.trim() || `Phone-${Math.floor(100 + Math.random() * 899)}`;
+      try { localStorage.setItem('syncbeat_device_name', devName); } catch (e) {}
+
+      setConnectionStatus('Connecting...', 'bg-amber-400');
+      const peer = new Peer();
+      state.peer = peer;
+
+      peer.on('open', () => {
+        const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+        state.hostConn = conn;
+
+        conn.on('open', () => {
+          setConnectionStatus(`Room #${code}`, 'bg-emerald-400');
+          el.joinFormCard.classList.add('hidden');
+          el.listenerPlayerCard.classList.remove('hidden');
+          conn.send({ type: 'hello', name: devName });
+          showToast(`Connected to Room #${code}!`, 'success');
+        });
+
+        conn.on('data', (data) => handleHostMessage(data, conn));
+
+        conn.on('close', () => {
+          setConnectionStatus('Disconnected', 'bg-rose-500');
+          el.audio.pause();
+          showToast('Host closed the party', 'error');
+        });
+
+        conn.on('error', (err) => {
+          showToast(`Connection error: ${err.message}`, 'error');
+        });
+      });
+
+      peer.on('error', (err) => {
+        setConnectionStatus('Not Found', 'bg-rose-500');
+        showToast('Room not found! Check the 4-digit code.', 'error');
+      });
+    }
+
+    // Listener: Clock Sync & Song Receiver
+    let syncSamples = [];
+    function runClockSync(conn) {
+      syncSamples = [];
+      let count = 0;
+      const sendPing = () => {
+        if (count >= 5 || !conn.open) return;
+        count++;
+        conn.send({ type: 'sync_ping', t1: Date.now() });
+      };
+      sendPing();
+      state._nextSyncPing = sendPing;
+    }
+
+    function handleHostMessage(data, conn) {
+      if (!data || !data.type) return;
+
+      if (data.type === 'start_clock_sync') {
+        runClockSync(conn);
+      } else if (data.type === 'sync_pong') {
+        const t4 = Date.now();
+        const rtt = t4 - data.t1;
+        const offset = data.serverNow - (data.t1 + rtt / 2);
+        syncSamples.push({ rtt, offset });
+
+        if (syncSamples.length < 5) {
+          setTimeout(() => state._nextSyncPing && state._nextSyncPing(), 120);
+        } else {
+          // Pick sample with lowest RTT for highest accuracy
+          syncSamples.sort((a, b) => a.rtt - b.rtt);
+          state.rtt = syncSamples[0].rtt;
+          state.clockOffset = syncSamples[0].offset;
+          conn.send({ type: 'sync_report', rtt: state.rtt, offset: state.clockOffset });
+          el.listenerSyncBadge.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>Synced (±${Math.round(state.rtt / 2)}ms)</span>`;
+          lucide.createIcons();
+        }
+      } else if (data.type === 'yt_load') {
+        el.audio.pause();
+        state.currentSong = { type: 'youtube', videoId: data.videoId, name: data.name };
+        el.listenerTrackTitle.textContent = data.name || `YouTube (${data.videoId})`;
+        el.transferProgressWrap.classList.add('hidden');
+        el.ytListenerWrap.classList.remove('hidden');
+        el.listenerTransferStatus.textContent = state.audioUnlocked
+          ? 'YouTube Song Ready — Waiting for Host to Play'
+          : 'YouTube Ready — Tap "Enable Audio Sync" below!';
+        initYouTubePlayer('yt-listener-player', data.videoId, false);
+      } else if (data.type === 'song_meta') {
+        stopYouTubePlayers();
+        state.incomingTransfer = {
+          name: data.name,
+          mime: data.mime,
+          totalChunks: data.totalChunks,
+          chunks: new Array(data.totalChunks),
+          received: 0
+        };
+        el.listenerTrackTitle.textContent = data.name;
+        el.listenerTransferStatus.textContent = 'Receiving song from Host...';
+        el.transferProgressWrap.classList.remove('hidden');
+        el.transferProgressBar.style.width = '0%';
+      } else if (data.type === 'song_chunk' && state.incomingTransfer) {
+        const tr = state.incomingTransfer;
+        tr.chunks[data.index] = data.chunk;
+        tr.received++;
+        const pct = Math.round((tr.received / tr.totalChunks) * 100);
+        el.transferProgressBar.style.width = `${pct}%`;
+
+        if (tr.received === tr.totalChunks) {
+          const blob = new Blob(tr.chunks, { type: tr.mime });
+          if (state.currentSong && state.currentSong.url) URL.revokeObjectURL(state.currentSong.url);
+          const url = URL.createObjectURL(blob);
+          state.currentSong = { name: tr.name, url };
+          el.audio.src = url;
+          el.audio.load();
+          el.listenerTransferStatus.textContent = state.audioUnlocked
+            ? 'Song Ready — Waiting for Host to Play'
+            : 'Song Ready — Tap "Enable Audio Sync" below!';
+          el.transferProgressWrap.classList.add('hidden');
+          conn.send({ type: 'transfer_ack' });
+          state.incomingTransfer = null;
+        }
+      } else if (data.type === 'playback_cmd') {
+        if (state.scheduledTimer) clearTimeout(state.scheduledTimer);
+        const localTargetTime = data.startAtServerTime - state.clockOffset;
+        const delay = localTargetTime - Date.now();
+
+        if (data.mode === 'youtube' && state.ytListenerPlayer) {
+          if (data.action === 'play') {
+            const runYT = () => {
+              state.ytListenerPlayer.seekTo(data.position + (delay < 0 ? Math.abs(delay) / 1000 : 0), true);
+              state.ytListenerPlayer.playVideo();
+              el.listenerTransferStatus.textContent = 'Playing YouTube in Sync';
+            };
+            if (delay > 10) {
+              state.ytListenerPlayer.seekTo(data.position, true);
+              state.scheduledTimer = setTimeout(runYT, delay);
+            } else {
+              runYT();
+            }
+          } else {
+            state.ytListenerPlayer.pauseVideo();
+            state.ytListenerPlayer.seekTo(data.position, true);
+            el.listenerTransferStatus.textContent = 'Paused by Host';
+          }
+          return;
+        }
+
+        if (data.action === 'play') {
+          el.audio.currentTime = data.position;
+          const runPlay = () => {
+            el.audio.play().then(() => {
+              el.listenerTransferStatus.textContent = 'Playing in Sync';
+            }).catch(() => {
+              el.listenerTransferStatus.textContent = 'Tap "Enable Audio Sync" to hear music!';
+            });
+          };
+          if (delay > 5) {
+            state.scheduledTimer = setTimeout(runPlay, delay);
+          } else {
+            // Slightly late: advance seek position to catch up
+            el.audio.currentTime = data.position + Math.abs(delay) / 1000;
+            runPlay();
+          }
+        } else {
+          el.audio.pause();
+          el.audio.currentTime = data.position;
+          el.listenerTransferStatus.textContent = 'Paused by Host';
+        }
+      } else if (data.type === 'sync_heartbeat') {
+        const localServerNow = Date.now() + state.clockOffset;
+        const elapsed = (localServerNow - data.serverTime) / 1000;
+        const expectedPos = data.position + elapsed;
+        if (data.mode === 'youtube' && state.ytListenerPlayer) {
+          try {
+            if (state.ytListenerPlayer.getPlayerState() !== 1) return;
+            const cur = state.ytListenerPlayer.getCurrentTime();
+            if (Math.abs(expectedPos - cur) > 0.35) {
+              state.ytListenerPlayer.seekTo(expectedPos, true);
+            }
+          } catch (e) {}
+          return;
+        }
+        if (el.audio.paused) return;
+        const drift = expectedPos - el.audio.currentTime;
+        if (Math.abs(drift) > 0.08) {
+          el.audio.currentTime = expectedPos;
+        }
+      }
+    }
+
+    // Visualizer Animation
+    function startVisualizer() {
+      if (state.vizTimer) clearInterval(state.vizTimer);
+      const bars = el.hostViz.querySelectorAll('.bar');
+      state.vizTimer = setInterval(() => {
+        bars.forEach((b) => {
+          b.style.height = `${Math.floor(6 + Math.random() * 22)}px`;
+        });
+      }, 130);
+    }
+
+    function stopVisualizer() {
+      if (state.vizTimer) clearInterval(state.vizTimer);
+      el.hostViz.querySelectorAll('.bar').forEach((b) => (b.style.height = '6px'));
+    }
+
+    // Event Listeners
+    document.getElementById('btn-choose-host').addEventListener('click', openHostMode);
+    document.getElementById('btn-choose-join').addEventListener('click', () => openJoinMode());
+    document.getElementById('btn-host-back').addEventListener('click', () => {
+      resetSession();
+      el.hostView.classList.add('hidden');
+      el.modeSelect.classList.remove('hidden');
+    });
+    document.getElementById('btn-join-back').addEventListener('click', () => {
+      resetSession();
+      el.joinView.classList.add('hidden');
+      el.modeSelect.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      copyText(state.roomCode, `Room code ${state.roomCode} copied!`);
+    });
+
+    document.getElementById('btn-copy-link').addEventListener('click', () => {
+      const base = window.location.href.split('#')[0];
+      copyText(`${base}#room=${state.roomCode}`, 'Invite link copied!');
+    });
+
+    el.audioFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      loadHostSong(file.name, file.type || 'audio/mpeg', buf);
+    });
+
+    document.getElementById('btn-demo-beat-1').addEventListener('click', () => {
+      const buf = generateDemoBeatBuffer(120, 1);
+      loadHostSong('Party Synth (120 BPM Demo)', 'audio/wav', buf);
+    });
+
+    document.getElementById('btn-demo-beat-2').addEventListener('click', () => {
+      const buf = generateDemoBeatBuffer(100, 2);
+      loadHostSong('Bass Groove (100 BPM Demo)', 'audio/wav', buf);
+    });
+
+    document.getElementById('btn-load-yt').addEventListener('click', () => {
+      const videoId = extractYouTubeId(el.ytUrlInput.value);
+      if (!videoId) {
+        showToast('Please paste a valid YouTube song link or 11-char video ID', 'error');
+        return;
+      }
+      loadHostYouTube(videoId);
+    });
+
+    document.getElementById('btn-resync-all').addEventListener('click', () => {
+      state.connections.forEach((p) => {
+        if (p.conn.open) startClockSyncForPeer(p.conn);
+      });
+      showToast('Re-syncing clocks across all phones...', 'info');
+    });
+
+    el.btnHostPlay.addEventListener('click', () => {
+      const pos = (state.currentSong && state.currentSong.type === 'youtube' && state.ytHostPlayer)
+        ? (state.ytHostPlayer.getCurrentTime() || 0)
+        : (el.audio.currentTime || 0);
+      broadcastPlayback('play', pos);
+    });
+
+    el.btnHostPause.addEventListener('click', () => {
+      const pos = (state.currentSong && state.currentSong.type === 'youtube' && state.ytHostPlayer)
+        ? (state.ytHostPlayer.getCurrentTime() || 0)
+        : (el.audio.currentTime || 0);
+      broadcastPlayback('pause', pos);
+    });
+
+    el.hostSeek.addEventListener('change', () => {
+      const pos = parseFloat(el.hostSeek.value);
+      const paused = (state.currentSong && state.currentSong.type === 'youtube') ? !state.isPlaying : el.audio.paused;
+      broadcastPlayback(paused ? 'pause' : 'play', pos);
+    });
+
+    el.hostVolume.addEventListener('input', () => {
+      const v = parseFloat(el.hostVolume.value);
+      el.audio.volume = v;
+      try { if (state.ytHostPlayer) state.ytHostPlayer.setVolume(Math.round(v * 100)); } catch (e) {}
+    });
+
+    el.listenerVolume.addEventListener('input', () => {
+      const v = parseFloat(el.listenerVolume.value);
+      el.audio.volume = v;
+      try { if (state.ytListenerPlayer) state.ytListenerPlayer.setVolume(Math.round(v * 100)); } catch (e) {}
+    });
+
+    el.audio.addEventListener('loadedmetadata', () => {
+      if (state.mode === 'host') {
+        el.hostSeek.max = el.audio.duration || 100;
+        el.hostTimeTotal.textContent = formatTime(el.audio.duration);
+      }
+    });
+
+    el.audio.addEventListener('timeupdate', () => {
+      if (state.mode === 'host') {
+        el.hostSeek.value = el.audio.currentTime;
+        el.hostTimeCurrent.textContent = formatTime(el.audio.currentTime);
+      }
+    });
+
+    el.audio.addEventListener('ended', () => {
+      if (state.mode === 'host') {
+        state.isPlaying = false;
+        stopVisualizer();
+      }
+    });
+
+    document.getElementById('btn-connect-room').addEventListener('click', connectToRoom);
+
+    el.btnEnableAudio.addEventListener('click', () => {
+      // Unlock YouTube + HTML5 Audio on mobile browsers via user gesture
+      try {
+        if (state.ytListenerPlayer && typeof state.ytListenerPlayer.unMute === 'function') {
+          state.ytListenerPlayer.unMute();
+          state.ytListenerPlayer.playVideo();
+          setTimeout(() => {
+            if (!state.isPlaying && state.ytListenerPlayer) state.ytListenerPlayer.pauseVideo();
+          }, 150);
+        }
+      } catch (e) {}
+      // Unlock HTML5 Audio on mobile browsers via user gesture
+      el.audio.play().then(() => {
+        el.audio.pause();
+        state.audioUnlocked = true;
+        el.btnEnableAudio.classList.add('hidden');
+        el.listenerTransferStatus.textContent = state.currentSong
+          ? 'Audio Unlocked & Ready for Host!'
+          : 'Audio Unlocked! Waiting for Host song...';
+        showToast('Audio unlocked! Ready for synced playback.', 'success');
+      }).catch(() => {
+        // Even if no src is loaded yet, mark unlocked via silent AudioContext
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          ctx.resume();
+        } catch (e) {}
+        state.audioUnlocked = true;
+        el.btnEnableAudio.classList.add('hidden');
+        showToast('Audio unlocked!', 'success');
+      });
+    });
+
+    // Check URL hash for direct #room=XXXX invite
+    window.addEventListener('load', () => {
+      const match = window.location.hash.match(/room=(\d{4})/);
+      if (match) {
+        openJoinMode(match[1]);
+      }
+    });
+  </script>
+</body>
+</html>
+```
